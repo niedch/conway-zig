@@ -1,63 +1,81 @@
 const std = @import("std");
-const Io = std.Io;
 const conway = @import("conway");
+const rl = @import("raylib");
 
-pub fn main(init: std.process.Init) !void {
-    const arena: std.mem.Allocator = init.arena.allocator();
-    const io = init.io;
-
-    // Setup stdout writer
-    var stdout_buffer: [1024]u8 = undefined;
-    var stdout_file_writer: Io.File.Writer = .init(.stdout(), io, &stdout_buffer);
-    const stdout_writer = &stdout_file_writer.interface;
-
-    // Setup stdin reader
-    var stdin_buffer: [1024]u8 = undefined;
-    var stdin_file_reader: Io.File.Reader = .init(.stdin(), io, &stdin_buffer);
-    const stdin_reader = &stdin_file_reader.interface;
+pub fn main() !void {
+    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    defer _ = gpa.deinit();
+    const arena = gpa.allocator();
 
     // Initialize grids
     const grid_a = try arena.alloc(bool, conway.grid_size);
+    defer arena.free(grid_a);
+
     const grid_b = try arena.alloc(bool, conway.grid_size);
+    defer arena.free(grid_b);
 
     // Random initialization
     conway.initRandomGrid(grid_a, 42);
 
     var current: []bool = grid_a;
     var next: []bool = grid_b;
-    var generation: u32 = 0;
+    var paused = true; // Start paused so user can see initial state
 
-    try conway.writeBitmap(current, io, "output.bmp");
-    try stdout_writer.print("Initial generation 0 written to output.bmp\n", .{});
-    try stdout_writer.print("Press Enter to advance to next generation (or type 'quit' to exit):\n", .{});
-    try stdout_writer.flush();
+    // Window settings - make cells 10x10 pixels for visibility
+    const cell_size: i32 = 5;
+    const screen_width: i32 = @intCast(conway.width * @as(u32, @intCast(cell_size)));
+    const screen_height: i32 = @intCast(conway.height * @as(u32, @intCast(cell_size)));
 
-    while (true) {
-        // Read line from stdin using takeDelimiter
-        const line = (try stdin_reader.takeDelimiter('\n')) orelse break;
+    rl.initWindow(screen_width, screen_height, "Conway's Game of Life - SPACE to pause/play, ESC to exit");
+    defer rl.closeWindow();
+    rl.setTargetFPS(10); // 10 generations per second when running
 
-        // Trim whitespace
-        const trimmed = std.mem.trim(u8, line, " \t\r\n");
-
-        if (std.mem.eql(u8, trimmed, "quit") or std.mem.eql(u8, trimmed, "q")) {
-            try stdout_writer.print("Exiting.\n", .{});
-            break;
+    while (!rl.windowShouldClose()) {
+        // Handle input
+        if (rl.isKeyPressed(rl.KeyboardKey.space)) {
+            paused = !paused;
         }
 
-        // Generate next generation
-        conway.nextGeneration(current, next);
+        if (rl.isKeyPressed(rl.KeyboardKey.r)) {
+            // Reset with new random seed
+            conway.initRandomGrid(current, @intCast(std.time.milliTimestamp()));
+            paused = true;
+        }
 
-        // Swap buffers
-        const temp = current;
-        current = next;
-        next = temp;
+        // Update generation if not paused
+        if (!paused) {
+            conway.nextGeneration(current, next);
 
-        generation += 1;
+            // Swap buffers
+            const temp = current;
+            current = next;
+            next = temp;
+        }
 
-        try conway.writeBitmap(current, io, "output.bmp");
-        try stdout_writer.print("Generation {} written to output.bmp\n", .{generation});
-        try stdout_writer.flush();
+        // Draw
+        rl.beginDrawing();
+        defer rl.endDrawing();
+
+        rl.clearBackground(rl.Color.black);
+
+        // Draw grid
+        var y: u32 = 0;
+        while (y < conway.height) : (y += 1) {
+            var x: u32 = 0;
+            while (x < conway.width) : (x += 1) {
+                const idx = y * conway.width + x;
+                if (current[idx]) {
+                    const px: i32 = @intCast(x * @as(u32, @intCast(cell_size)));
+                    const py: i32 = @intCast(y * @as(u32, @intCast(cell_size)));
+                    rl.drawRectangle(px, py, cell_size, cell_size, rl.Color.white);
+                }
+            }
+        }
+
+        // Draw pause indicator
+        if (paused) {
+            rl.drawText("PAUSED", 10, 10, 20, rl.Color.green);
+            rl.drawText("SPACE: play/pause, R: reset", 10, 35, 15, rl.Color.light_gray);
+        }
     }
-
-    try stdout_writer.flush();
 }
