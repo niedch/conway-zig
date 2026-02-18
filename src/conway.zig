@@ -1,4 +1,5 @@
 const std = @import("std");
+const patterns = @import("patterns");
 
 pub const width: u32 = 256;
 pub const height: u32 = 256;
@@ -37,76 +38,71 @@ pub fn nextGeneration(current: []const bool, next: []bool) void {
     }
 }
 
-pub fn writeBitmap(grid: []const bool, filename: []const u8) !void {
-    const rowSize = ((24 * width + 31) / 32) * 4;
-    const pixelArraySize = rowSize * height;
-    const fileSize: u32 = 54 + pixelArraySize;
-
-    const cwd = std.fs.cwd();
-    const file = try cwd.createFile(filename, .{});
-    defer file.close();
-
-    var buffer: [4096]u8 = undefined;
-    var writer_struct = file.writer(&buffer);
-    const writer = &writer_struct.interface;
-
-    // BMP File Header (14 bytes)
-    try writer.writeAll(&[_]u8{ 'B', 'M' });
-    try writer.writeAll(std.mem.asBytes(&fileSize));
-    try writer.writeAll(&[_]u8{ 0, 0 });
-    try writer.writeAll(&[_]u8{ 0, 0 });
-    const offset: u32 = 54;
-    try writer.writeAll(std.mem.asBytes(&offset));
-
-    // DIB Header
-    const headerSize: u32 = 40;
-    try writer.writeAll(std.mem.asBytes(&headerSize));
-    const w: i32 = @intCast(width);
-    const h: i32 = @intCast(height);
-    try writer.writeAll(std.mem.asBytes(&w));
-    try writer.writeAll(std.mem.asBytes(&h));
-    const planes: u16 = 1;
-    try writer.writeAll(std.mem.asBytes(&planes));
-    const bpp: u16 = 24;
-    try writer.writeAll(std.mem.asBytes(&bpp));
-    const compression: u32 = 0;
-    try writer.writeAll(std.mem.asBytes(&compression));
-    try writer.writeAll(std.mem.asBytes(&pixelArraySize));
-    const ppm: i32 = 0;
-    try writer.writeAll(std.mem.asBytes(&ppm));
-    try writer.writeAll(std.mem.asBytes(&ppm));
-    const colorsUsed: u32 = 0;
-    try writer.writeAll(std.mem.asBytes(&colorsUsed));
-    const colorsImportant: u32 = 0;
-    try writer.writeAll(std.mem.asBytes(&colorsImportant));
-
-    // Pixel data
-    var row: usize = height;
-    while (row > 0) {
-        row -= 1;
-        var col: usize = 0;
-        while (col < width) : (col += 1) {
-            const idx = row * width + col;
-            const alive = grid[idx];
-            const color: u8 = if (alive) 255 else 0;
-            try writer.writeAll(&[_]u8{ color, color, color });
-        }
-
-        const padding = rowSize - (width * 3);
-        var p: usize = 0;
-        while (p < padding) : (p += 1) {
-            try writer.writeAll(&[_]u8{0});
-        }
-    }
-
-    // Flush the writer to ensure all data is written to disk
-    try writer.flush();
-}
-
 pub fn initRandomGrid(grid: []bool, seed_val: u64) void {
     var seed: u64 = seed_val;
     for (grid) |*cell| {
         seed = seed *% 1103515245 + 12345;
         cell.* = (seed % 2) == 0;
     }
+}
+
+pub fn parsePattern(grid: []bool, pattern: []const u8, start_x: u32, start_y: u32) void {
+    var x: u32 = 0;
+    var y: u32 = 0;
+    var pattern_width: u32 = 0;
+    var first_line = true;
+
+    for (pattern) |char| {
+        switch (char) {
+            '0', 'O' => {
+                const grid_x = start_x + x;
+                const grid_y = start_y + y;
+                if (grid_x < width and grid_y < height) {
+                    grid[grid_y * width + grid_x] = true;
+                }
+                x += 1;
+                if (first_line) pattern_width += 1;
+            },
+            '.', ' ' => {
+                x += 1;
+                if (first_line) pattern_width += 1;
+            },
+            '\n' => {
+                y += 1;
+                x = 0;
+                first_line = false;
+            },
+            else => {},
+        }
+    }
+}
+
+pub fn loadPatternFromFile(grid: []bool, allocator: std.mem.Allocator, filepath: []const u8, start_x: u32, start_y: u32) !void {
+    const file = try std.fs.cwd().openFile(filepath, .{});
+    defer file.close();
+
+    const content = try file.readToEndAlloc(allocator, 1024 * 1024);
+    defer allocator.free(content);
+
+    parsePattern(grid, content, start_x, start_y);
+}
+
+pub fn initGlider(grid: []bool, start_x: u32, start_y: u32) void {
+    parsePattern(grid, patterns.Glider.pattern, start_x, start_y);
+}
+
+pub fn initLWSS(grid: []bool, start_x: u32, start_y: u32) void {
+    parsePattern(grid, patterns.LWSS.pattern, start_x, start_y);
+}
+
+pub fn initMWSS(grid: []bool, start_x: u32, start_y: u32) void {
+    parsePattern(grid, patterns.MWSS.pattern, start_x, start_y);
+}
+
+pub fn initHWSS(grid: []bool, start_x: u32, start_y: u32) void {
+    parsePattern(grid, patterns.HWSS.pattern, start_x, start_y);
+}
+
+pub fn initGliderGun(grid: []bool, start_x: u32, start_y: u32) void {
+    parsePattern(grid, patterns.GliderGun.pattern, start_x, start_y);
 }

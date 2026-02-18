@@ -14,12 +14,16 @@ pub fn main() !void {
     const grid_b = try arena.alloc(bool, conway.grid_size);
     defer arena.free(grid_b);
 
-    // Random initialization
-    conway.initRandomGrid(grid_a, 42);
+    // Clear grid and initialize with multiple patterns
+    @memset(grid_a, false);
+    conway.initGliderGun(grid_a, 20, 20);
+    conway.initGliderGun(grid_a, 20, 50);
+    conway.initGliderGun(grid_a, 20, 80);
+    conway.initGliderGun(grid_a, 20, 110);
 
     var current: []bool = grid_a;
     var next: []bool = grid_b;
-    var paused = true; // Start paused so user can see initial state
+    var paused = false;
 
     // Window settings - make cells 10x10 pixels for visibility
     const cell_size: i32 = 5;
@@ -28,7 +32,7 @@ pub fn main() !void {
 
     rl.initWindow(screen_width, screen_height, "Conway's Game of Life - SPACE to pause/play, ESC to exit");
     defer rl.closeWindow();
-    rl.setTargetFPS(10); // 10 generations per second when running
+    rl.setTargetFPS(10);
 
     while (!rl.windowShouldClose()) {
         // Handle input
