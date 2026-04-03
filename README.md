@@ -2,6 +2,8 @@
 
 A visual implementation of Conway's Game of Life in Zig using raylib for graphics.
 
+![demo]( ./assets/demo.gif)
+
 ## Requirements
 
 - [Zig](https://ziglang.org/) (latest stable)
